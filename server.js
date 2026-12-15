@@ -15,11 +15,13 @@ const fs = require('fs');
 const http = require('http');
 const crypto = require('crypto');
 const mysql = require('mysql2');
+const csurf = require('csurf');
 
 // SCA: minimist@1.2.0 -> CVE-2020-7598 + CVE-2021-44906 (prototype pollution).
 const parseArgs = require('minimist');
 
 const app = express();
+const csrfProtection = csurf({ cookie: false });
 
 // --- CWE-798: Hard-coded Credentials -----------------------------------------
 // Literal DB creds. Connection need not be live for static analysis.
@@ -52,8 +54,12 @@ app.get('/calc', (req, res) => {
 // --- CWE-89: SQL Injection ---------------------------------------------------
 // req.query.name -> mysql2 .query() via string concat.
 // e.g. /user?name=alice' OR '1'='1
-app.get('/user', (req, res) => {
+app.get('/user', csrfProtection, (req, res) => {
   const name = req.query.name || '';
+  const token = req.query._csrf;
+  if (!token) {
+    return res.status(403).json({ error: 'invalid csrf token' });
+  }
   const sql = "SELECT id, username, email FROM users WHERE username = '" + name + "'";
   db.query(sql, (err, rows) => {
     res.json(err ? { error: err.message } : rows);
